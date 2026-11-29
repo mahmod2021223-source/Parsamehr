@@ -14,7 +14,7 @@ jobs:
           java-version: '21'
       - name: Setup Capacitor & Build Release
         run: |
-          APP_NAME="مستر حساب ۲"
+          APP_NAME="پارسامهر"
           APP_ID="ir.parsamehr.v2"
           if [ -f "app.txt" ]; then
             LINE1=$(sed -n '1p' app.txt | tr -d '\r\n' | xargs)
@@ -30,8 +30,8 @@ jobs:
           npx cap add android
           npx cap sync android
           sed -i 's/mavenCentral()/maven { url "https:\/\/maven-central.storage-download.googleapis.com\/maven2\/" }\n        mavenCentral()/g' android/build.gradle
-          sed -i 's/versionCode 1/versionCode 5/g' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.4"/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 6/g' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5"/g' android/app/build.gradle
           if [ -f "icon.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for dir in android/app/src/main/res/mipmap-*; do
