@@ -35,71 +35,19 @@ jobs:
           sed -i 's/versionCode 1/versionCode 12/g' android/app/build.gradle
           sed -i 's/versionName "1.0"/versionName "2.1"/g' android/app/build.gradle
           sed -i '/dependencies {/a \    implementation "com.google.android.gms:play-services-nearby:19.3.0"' android/app/build.gradle
-          
-          PKG_PATH=$(echo "$APP_ID" | tr '.' '/')
-          mkdir -p "android/app/src/main/java/$PKG_PATH"
-          
-          cat <<EOF > "android/app/src/main/java/$PKG_PATH/NearbyHokmPlugin.java"
-          package $APP_ID;
-
-          import android.Manifest;
-          import android.os.Build;
-          import androidx.annotation.NonNull;
-          import com.getcapacitor.*;
-          import com.getcapacitor.annotation.*;
-          import com.google.android.gms.nearby.Nearby;
-          import com.google.android.gms.nearby.connection.*;
-          import java.nio.charset.StandardCharsets;
-          import java.util.ArrayList;
-          import java.util.List;
-
-          @CapacitorPlugin(
-              name = "NearbyHokm",
-              permissions = {
-                  @Permission(alias = "nearby", strings = {
-                      Manifest.permission.ACCESS_FINE_LOCATION,
-                      Manifest.permission.ACCESS_COARSE_LOCATION,
-                      Manifest.permission.BLUETOOTH_SCAN,
-                      Manifest.permission.BLUETOOTH_CONNECT,
-                      Manifest.permission.BLUETOOTH_ADVERTISE,
-                      Manifest.permission.NEARBY_WIFI_DEVICES
-                  })
-              }
-          )
-          public class NearbyHokmPlugin extends Plugin {
-              private static final String SERVICE_ID = "ir.parsamehr.hokm";
-              private ConnectionsClient client;
-
-              @Override
-              public void load() {
-                  client = Nearby.getConnectionsClient(getContext());
-              }
-
-              @PluginMethod
-              public void askPermissions(PluginCall call) {
-                  List<String> perms = new ArrayList<>();
-                  perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                      perms.add(Manifest.permission.BLUETOOTH_SCAN);
-                      perms.add(Manifest.permission.BLUETOOTH_CONNECT);
-                      perms.add(Manifest.permission.BLUETOOTH_ADVERTISE);
-                  }
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                      perms.add(Manifest.permission.NEARBY_WIFI_DEVICES);
-                  }
-                  requestPermissions(call);
-              }
-
-              @PluginMethod
-              public void startHost(PluginCall call) {
-                  String name = call.getString("name", "میزبان حکم");
-                  AdvertisingOptions options = new AdvertisingOptions.Builder().setStrategy(Strategy.P2P_STAR).build();
-                  client.startAdvertising(name, SERVICE_ID, connectionLifecycleCallback, options)
-                      .addOnSuccessListener(v -> call.resolve())
-                      .addOnFailureListener(e -> call.reject(e.getMessage()));
-              }
-
-              @PluginMethod
-              public void startJoin(PluginCall call) {
-                  DiscoveryOptions options = new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_STAR).build();
-                  client.start
+          node -e 'const fs=require("fs"),id=process.env.APP_ID,p="android/app/src/main/java/"+id.replace(/\./g,"/");fs.mkdirSync(p,{recursive:true});fs.writeFileSync(p+"/NearbyHokmPlugin.java",`package ${id};import android.Manifest;import android.os.Build;import androidx.annotation.NonNull;import com.getcapacitor.*;import com.getcapacitor.annotation.*;import com.google.android.gms.nearby.Nearby;import com.google.android.gms.nearby.connection.*;import java.nio.charset.StandardCharsets;@CapacitorPlugin(name="NearbyHokm",permissions={@Permission(alias="nearby",strings={Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE,Manifest.permission.NEARBY_WIFI_DEVICES})})public class NearbyHokmPlugin extends Plugin{private static final String SID="ir.parsamehr.hokm";private ConnectionsClient c;@Override public void load(){c=Nearby.getConnectionsClient(getContext());}@PluginMethod public void askPermissions(PluginCall call){requestPermissions(call);}@PluginMethod public void startHost(PluginCall call){c.startAdvertising(call.getString("name","Host"),SID,connCb,new AdvertisingOptions.Builder().setStrategy(Strategy.P2P_STAR).build()).addOnSuccessListener(v->call.resolve()).addOnFailureListener(e->call.reject(e.getMessage()));}@PluginMethod public void startJoin(PluginCall call){c.startDiscovery(SID,discCb,new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_STAR).build()).addOnSuccessListener(v->call.resolve()).addOnFailureListener(e->call.reject(e.getMessage()));}@PluginMethod public void connectToHost(PluginCall call){c.requestConnection(call.getString("name","Guest"),call.getString("endpointId"),connCb).addOnSuccessListener(v->call.resolve()).addOnFailureListener(e->call.reject(e.getMessage()));}@PluginMethod public void sendData(PluginCall call){String id=call.getString("endpointId"),d=call.getString("data");if(id!=null&&d!=null){c.sendPayload(id,Payload.fromBytes(d.getBytes(StandardCharsets.UTF_8))).addOnSuccessListener(v->call.resolve()).addOnFailureListener(e->call.reject(e.getMessage()));}else call.reject("Invalid");}@PluginMethod public void stopAll(PluginCall call){c.stopAdvertising();c.stopDiscovery();c.stopAllEndpoints();call.resolve();}private final EndpointDiscoveryCallback discCb=new EndpointDiscoveryCallback(){@Override public void onEndpointFound(@NonNull String id,@NonNull DiscoveredEndpointInfo i){JSObject r=new JSObject();r.put("endpointId",id);r.put("name",i.getEndpointName());notifyListeners("hostFound",r);}@Override public void onEndpointLost(@NonNull String id){JSObject r=new JSObject();r.put("endpointId",id);notifyListeners("hostLost",r);}};private final ConnectionLifecycleCallback connCb=new ConnectionLifecycleCallback(){@Override public void onConnectionInitiated(@NonNull String id,@NonNull ConnectionInfo i){c.acceptConnection(id,payCb);}@Override public void onConnectionResult(@NonNull String id,@NonNull ConnectionResolution res){JSObject r=new JSObject();r.put("endpointId",id);r.put("connected",res.getStatus().isSuccess());notifyListeners("connectionResult",r);}@Override public void onDisconnected(@NonNull String id){JSObject r=new JSObject();r.put("endpointId",id);notifyListeners("disconnected",r);}};private final PayloadCallback payCb=new PayloadCallback(){@Override public void onPayloadReceived(@NonNull String id,@NonNull Payload p){if(p.getType()==Payload.Type.BYTES&&p.asBytes()!=null){JSObject r=new JSObject();r.put("endpointId",id);r.put("data",new String(p.asBytes(),StandardCharsets.UTF_8));notifyListeners("dataReceived",r);}}@Override public void onPayloadTransferUpdate(@NonNull String id,@NonNull PayloadTransferUpdate u){}};}`);fs.writeFileSync(p+"/MainActivity.java",`package ${id};import android.os.Bundle;import com.getcapacitor.BridgeActivity;public class MainActivity extends BridgeActivity{@Override public void onCreate(Bundle s){registerPlugin(NearbyHokmPlugin.class);super.onCreate(s);}}`);' APP_ID="$APP_ID"
+          if [ -f "icon.png" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                convert icon.png -resize 192x192! PNG32:"$dir/ic_launcher.png" || cp icon.png "$dir/ic_launcher.png"
+                convert icon.png -resize 192x192! PNG32:"$dir/ic_launcher_round.png" || cp icon.png "$dir/ic_launcher_round.png"
+                convert icon.png -resize 192x192! PNG32:"$dir/ic_launcher_foreground.png" || cp icon.png "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+          sed -i 's/<\/manifest>/<uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.READ_MEDIA_IMAGES"\/><uses-permission android:name="android.permission.USE_BIOMETRIC"\/><uses-permission android:name="android.permission.USE_FINGERPRINT"\/><uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"\/><uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"\/><uses-permission android:name="android.permission.BLUETOOTH_SCAN"\/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"\/><uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"\/><uses-permission android:name="android.permission.ACCESS_WIFI_STATE"\/><uses-permission android:name="android.permission.CHANGE_WIFI_STATE"\/><uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"\/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/><\/manifest>/' android/app/src/main/AndroidManifest.xml
+          if [ -f "release.keystore" ]; then
+            cp release.keystore android/app/release.keystore
+          else
+            keytool -genkey -v -keystore android/app/release.keystore -alias parsamehr -keyalg RSA -keysize 2048 -validity 100
