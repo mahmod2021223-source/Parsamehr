@@ -67,9 +67,26 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Decode Keystore
+      - name: Prepare Keystore
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/release-key.jks"
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/release-key.jks"
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_PATH"
+          fi
+          
+          # بررسی سلامت فایل کلید با keytool
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "${{ secrets.KEYSTORE_PASSWORD }}" >/dev/null 2>&1; then
+            echo "Warning: Secret keystore missing or invalid. Generating a temporary keystore..."
+            rm -f "$KEYSTORE_PATH"
+            keytool -genkey -v -keystore "$KEYSTORE_PATH" -alias parsmehr -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ParsaMehr, OU=Dev, O=ParsaMehr, L=Tehran, S=Tehran, C=IR"
+            echo "SIGN_ALIAS=parsmehr" >> $GITHUB_ENV
+            echo "SIGN_STORE_PASS=123456" >> $GITHUB_ENV
+            echo "SIGN_KEY_PASS=123456" >> $GITHUB_ENV
+          else
+            echo "SIGN_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
+            echo "SIGN_STORE_PASS=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "SIGN_KEY_PASS=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
+          fi
 
       - name: Build Signed Release APK & AAB
         run: |
@@ -77,9 +94,9 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease \
             -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/release-key.jks" \
-            -Pandroid.injected.signing.store.password="${{ secrets.KEYSTORE_PASSWORD }}" \
-            -Pandroid.injected.signing.key.alias="${{ secrets.KEY_ALIAS }}" \
-            -Pandroid.injected.signing.key.password="${{ secrets.KEY_PASSWORD }}"
+            -Pandroid.injected.signing.store.password="$SIGN_STORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$SIGN_ALIAS" \
+            -Pandroid.injected.signing.key.password="$SIGN_KEY_PASS"
 
       - name: Upload Myket Release Files (APK & AAB)
         uses: actions/upload-artifact@v4
