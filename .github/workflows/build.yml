@@ -23,22 +23,7 @@ jobs:
             [ -n "$LINE2" ] && APP_ID="$LINE2"
           fi
           mkdir www && cp index.html www/
-          node -e '
-            const fs = require("fs");
-            let h = fs.readFileSync("www/index.html", "utf8");
-            h = h.replace("if(/\\bwv\\b/.test(navigator.userAgent)||", "if(false&&");
-            h = h.replace("if(/\\bwv\\b/.test(navigator.userAgent)&&!dkNat())", "if(false)");
-            h = h.replace(/window\.print\(\)/g, "(window.AndroidPrint?window.AndroidPrint.print():window.print())");
-            h = h.replace(/Directory\.ExternalStorage/g, "Directory.Documents");
-            h = h.replace(/Directory\.External/g, "Directory.Documents");
-            h = h.replace(/Directory\.Data/g, "Directory.Documents");
-            h = h.replace(/["'\'']EXTERNAL_STORAGE["'\'']/g, "\"DOCUMENTS\"");
-            h = h.replace(/["'\'']EXTERNAL["'\'']/g, "\"DOCUMENTS\"");
-            h = h.replace(/["'\'']DATA["'\'']/g, "\"DOCUMENTS\"");
-            h = h.replace(/Backups\//g, "ParsaMehr/");
-            h = h.replace(/path:\s*["'\'']Backups["'\'']/g, "path: \"ParsaMehr\"");
-            fs.writeFileSync("www/index.html", h);
-          '
+          node -e 'const fs=require("fs");let h=fs.readFileSync("www/index.html","utf8");h=h.replace("if(/\\bwv\\b/.test(navigator.userAgent)||","if(false&&");h=h.replace("if(/\\bwv\\b/.test(navigator.userAgent)&&!dkNat())","if(false)");fs.writeFileSync("www/index.html",h);'
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 capacitor-native-biometric@4
           npx cap init "$APP_NAME" "$APP_ID" --web-dir=www
@@ -47,8 +32,8 @@ jobs:
           sed -i 's/mavenCentral()/maven { url "https:\/\/maven-central.storage-download.googleapis.com\/maven2\/" }\n        mavenCentral()/g' android/build.gradle
           sed -i 's/minSdkVersion = 23/minSdkVersion = 24/g' android/variables.gradle
           sed -i 's/minSdkVersion 23/minSdkVersion 24/g' android/app/build.gradle
-          sed -i 's/versionCode 1/versionCode 14/g' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "2.3"/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 15/g' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "2.4"/g' android/app/build.gradle
           APP_ID="$APP_ID" node -e 'const fs=require("fs"),id=process.env.APP_ID||"ir.parsamehr.v2",p="android/app/src/main/java/"+id.replace(/\./g,"/");fs.mkdirSync(p,{recursive:true});fs.writeFileSync(p+"/MainActivity.java",`package ${id};import android.content.Context;import android.os.Bundle;import android.print.PrintAttributes;import android.print.PrintDocumentAdapter;import android.print.PrintManager;import android.webkit.JavascriptInterface;import android.webkit.WebView;import com.getcapacitor.BridgeActivity;public class MainActivity extends BridgeActivity{@Override public void onCreate(Bundle s){super.onCreate(s);this.bridge.getWebView().addJavascriptInterface(new Object(){@JavascriptInterface public void print(){runOnUiThread(()->{WebView w=bridge.getWebView();PrintManager pm=(PrintManager)getSystemService(Context.PRINT_SERVICE);PrintDocumentAdapter pa=w.createPrintDocumentAdapter("ParsaMehr-Factor");pm.print("ParsaMehr-Factor",pa,new PrintAttributes.Builder().build());});}},"AndroidPrint");}}`);'
           if [ -f "icon.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
