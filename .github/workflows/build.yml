@@ -56,7 +56,6 @@ jobs:
 
       - name: Bump Version Code & Version Name for Myket
         run: |
-          # تولید کد نسخه یکتا بر اساس شماره اجرای گیت‌هاب (همیشه صعودی برای مایکت)
           NEW_CODE=$((100 + ${{ github.run_number }}))
           NEW_NAME="2.${{ github.run_number }}.0"
           
@@ -70,14 +69,14 @@ jobs:
 
       - name: Decode Keystore
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release-key.jks
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/release-key.jks"
 
       - name: Build Signed Release APK & AAB
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease \
-            -Pandroid.injected.signing.store.file=release-key.jks \
+            -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/release-key.jks" \
             -Pandroid.injected.signing.store.password="${{ secrets.KEYSTORE_PASSWORD }}" \
             -Pandroid.injected.signing.key.alias="${{ secrets.KEY_ALIAS }}" \
             -Pandroid.injected.signing.key.password="${{ secrets.KEY_PASSWORD }}"
