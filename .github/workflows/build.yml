@@ -1,4 +1,4 @@
-name: Build Release for Myket
+name: Build Android APK
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Initialize Project and Install Capacitor & Plugins
+      - name: Initialize Project and Install Capacitor & Contacts Plugin
         run: |
           if [ ! -f package.json ]; then
             npm init -y
@@ -54,54 +54,17 @@ jobs:
             sed -i 's/<application/<uses-permission android:name="android.permission.READ_CONTACTS" \/>\n    <application/' "$MANIFEST"
           fi
 
-      - name: Bump Version Code & Version Name for Myket
-        run: |
-          NEW_CODE=$((100 + ${{ github.run_number }}))
-          NEW_NAME="2.${{ github.run_number }}.0"
-          
-          GRADLE_FILE="android/app/build.gradle"
-          sed -i "s/versionCode [0-9]*/versionCode $NEW_CODE/" "$GRADLE_FILE"
-          sed -i "s/versionName \"[^\"]*\"/versionName \"$NEW_NAME\"/" "$GRADLE_FILE"
-          echo "Updated to versionCode: $NEW_CODE, versionName: $NEW_NAME"
-
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Prepare Keystore
-        run: |
-          KEYSTORE_PATH="$GITHUB_WORKSPACE/release-key.jks"
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_PATH"
-          fi
-          
-          # بررسی سلامت فایل کلید با keytool
-          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "${{ secrets.KEYSTORE_PASSWORD }}" >/dev/null 2>&1; then
-            echo "Warning: Secret keystore missing or invalid. Generating a temporary keystore..."
-            rm -f "$KEYSTORE_PATH"
-            keytool -genkey -v -keystore "$KEYSTORE_PATH" -alias parsmehr -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=ParsaMehr, OU=Dev, O=ParsaMehr, L=Tehran, S=Tehran, C=IR"
-            echo "SIGN_ALIAS=parsmehr" >> $GITHUB_ENV
-            echo "SIGN_STORE_PASS=123456" >> $GITHUB_ENV
-            echo "SIGN_KEY_PASS=123456" >> $GITHUB_ENV
-          else
-            echo "SIGN_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
-            echo "SIGN_STORE_PASS=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
-            echo "SIGN_KEY_PASS=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
-          fi
-
-      - name: Build Signed Release APK & AAB
+      - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease \
-            -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/release-key.jks" \
-            -Pandroid.injected.signing.store.password="$SIGN_STORE_PASS" \
-            -Pandroid.injected.signing.key.alias="$SIGN_ALIAS" \
-            -Pandroid.injected.signing.key.password="$SIGN_KEY_PASS"
+          ./gradlew assembleDebug
 
-      - name: Upload Myket Release Files (APK & AAB)
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ParsaMehr-Myket-Release-v2.${{ github.run_number }}
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
+          name: ParsaMehr-Contacts-Ready
+          path: android/app/build/outputs/apk/debug/app-debug.apk
