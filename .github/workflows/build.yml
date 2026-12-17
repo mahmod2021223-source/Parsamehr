@@ -43,19 +43,34 @@ jobs:
             cp NearbyHokmPlugin.java "$JAVA_DIR/NearbyHokmPlugin.java"
             sed -i "s/^package .*/package $APP_ID;/" "$JAVA_DIR/NearbyHokmPlugin.java"
           fi
-          printf '%s\n' \
-            "package $APP_ID;" \
-            "import android.Manifest;" \
-            "import android.content.Context;" \
-            "import android.content.pm.PackageManager;" \
-            "import android.os.Build;" \
-            "import android.os.Bundle;" \
-            "import android.print.PrintAttributes;" \
-            "import android.print.PrintDocumentAdapter;" \
-            "import android.print.PrintManager;" \
-            "import android.webkit.JavascriptInterface;" \
-            "import android.webkit.PermissionRequest;" \
-            "import android.webkit.WebChromeClient;" \
-            "import android.webkit.WebView;" \
-            "import androidx.core.app.ActivityCompat;" \
-            "import androidx.core.content.ContextCompat;" \
+          echo "package $APP_ID; import android.Manifest; import android.content.Context; import android.os.Build; import android.os.Bundle; import android.print.PrintAttributes; import android.print.PrintDocumentAdapter; import android.print.PrintManager; import android.webkit.JavascriptInterface; import android.webkit.PermissionRequest; import android.webkit.WebChromeClient; import android.webkit.WebView; import androidx.core.app.ActivityCompat; import com.getcapacitor.BridgeActivity; import java.util.ArrayList; import java.util.List; public class MainActivity extends BridgeActivity { @Override public void onCreate(Bundle s) { registerPlugin(NearbyHokmPlugin.class); super.onCreate(s); List<String> perms = new ArrayList<>(); perms.add(Manifest.permission.RECORD_AUDIO); perms.add(Manifest.permission.ACCESS_FINE_LOCATION); if (Build.VERSION.SDK_INT >= 31) { perms.add(Manifest.permission.BLUETOOTH_SCAN); perms.add(Manifest.permission.BLUETOOTH_CONNECT); perms.add(Manifest.permission.BLUETOOTH_ADVERTISE); } if (Build.VERSION.SDK_INT >= 33) { perms.add(Manifest.permission.NEARBY_WIFI_DEVICES); } ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 101); WebView w = this.bridge.getWebView(); w.addJavascriptInterface(new Object() { @JavascriptInterface public void print() { runOnUiThread(() -> { PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE); PrintDocumentAdapter pa = w.createPrintDocumentAdapter(\"ParsaMehr-Factor\"); pm.print(\"ParsaMehr-Factor\", pa, new PrintAttributes.Builder().build()); }); } }, \"AndroidPrint\"); w.setWebChromeClient(new WebChromeClient() { @Override public void onPermissionRequest(final PermissionRequest request) { runOnUiThread(() -> request.grant(request.getResources())); } }); } }" > "$JAVA_DIR/MainActivity.java"
+          if [ -f "icon.png" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                convert icon.png -resize 192x192! PNG32:"$dir/ic_launcher.png" || cp icon.png "$dir/ic_launcher.png"
+                convert icon.png -resize 192x192! PNG32:"$dir/ic_launcher_round.png" || cp icon.png "$dir/ic_launcher_round.png"
+                convert icon.png -resize 192x192! PNG32:"$dir/ic_launcher_foreground.png" || cp icon.png "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+          sed -i 's/<application/<application android:requestLegacyExternalStorage="true"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<\/manifest>/<uses-permission android:name="android.permission.BLUETOOTH"\/><uses-permission android:name="android.permission.BLUETOOTH_ADMIN"\/><uses-permission android:name="android.permission.BLUETOOTH_SCAN"\/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"\/><uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"\/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/><uses-permission android:name="android.permission.ACCESS_WIFI_STATE"\/><uses-permission android:name="android.permission.CHANGE_WIFI_STATE"\/><uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/><uses-permission android:name="android.permission.READ_CONTACTS"\/><uses-permission android:name="android.permission.WRITE_CONTACTS"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.READ_MEDIA_IMAGES"\/><uses-permission android:name="android.permission.USE_BIOMETRIC"\/><uses-permission android:name="android.permission.USE_FINGERPRINT"\/><\/manifest>/' android/app/src/main/AndroidManifest.xml
+          if [ -f "release.keystore" ]; then
+            cp release.keystore android/app/release.keystore
+          else
+            keytool -genkey -v -keystore android/app/release.keystore -alias parsamehr -keyalg RSA -keysize 2048 -validity 10000 -storepass parsamehr123 -keypass parsamehr123 -dname "CN=ParsaMehr, OU=Mobile, O=ParsaMehr, L=Tehran, S=Tehran, C=IR"
+          fi
+          cd android && chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease
+          BUILD_TOOLS=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -n 1)
+          $BUILD_TOOLS/zipalign -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/aligned.apk
+          $BUILD_TOOLS/apksigner sign --ks app/release.keystore --ks-key-alias parsamehr --ks-pass pass:parsamehr123 --key-pass pass:parsamehr123 --out app/build/outputs/apk/release/ParsaMehr-Market.apk app/build/outputs/apk/release/aligned.apk
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore app/release.keystore -storepass parsamehr123 -keypass parsamehr123 app/build/outputs/bundle/release/app-release.aab parsamehr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParsaMehr-Store-Release
+          path: |
+            android/app/build/outputs/apk/release/ParsaMehr-Market.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/release.keystore
