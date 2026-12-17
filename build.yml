@@ -1,0 +1,102 @@
+name: Build Hokm APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      APP_ID: com.hokm.game
+      APP_NAME: Hokm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Capacitor 6 and prepare web files
+        run: |
+          set -e
+          test -f nearby-plugin/NearbyHokmPlugin.java || { echo "ERROR: nearby-plugin/NearbyHokmPlugin.java not found in repo"; exit 1; }
+          test -f package.json || npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          mkdir -p www
+          test -f index.html && cp index.html www/index.html || true
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.js ]; then npx cap init "$APP_NAME" "$APP_ID" --web-dir www; fi
+
+      - name: Add Android platform and sync
+        run: |
+          set -e
+          test -d android || npx cap add android
+          npx cap sync android
+
+      - name: Install NearbyHokm plugin and register it in MainActivity
+        run: |
+          set -e
+          DIR=android/app/src/main/java/com/hokm/nearby
+          mkdir -p "$DIR"
+          cp nearby-plugin/NearbyHokmPlugin.java "$DIR/NearbyHokmPlugin.java"
+          MAIN=$(find android/app/src/main/java -name MainActivity.java | head -1)
+          test -n "$MAIN" || { echo "ERROR: MainActivity.java not found"; exit 1; }
+          PKG=$(sed -n 's/^package \(.*\);/\1/p' "$MAIN" | head -1)
+          if grep -q 'NearbyHokmPlugin' "$MAIN"; then echo "MainActivity already patched"; elif grep -q 'super.onCreate' "$MAIN"; then sed -i '0,/^package .*;/s//&\nimport com.hokm.nearby.NearbyHokmPlugin;/' "$MAIN"; sed -i 's/^\([[:space:]]*\)super\.onCreate(\(.*\));/\1registerPlugin(NearbyHokmPlugin.class);\n\1super.onCreate(\2);/' "$MAIN"; else printf 'package %s;\n\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\nimport com.hokm.nearby.NearbyHokmPlugin;\n\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(NearbyHokmPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}\n' "$PKG" > "$MAIN"; fi
+          echo "----- MainActivity.java -----"
+          cat "$MAIN"
+
+      - name: Add play-services-nearby dependency
+        run: |
+          set -e
+          G=android/app/build.gradle
+          grep -q 'play-services-nearby' "$G" || sed -i '/^dependencies {/a\    implementation "com.google.android.gms:play-services-nearby:19.3.0"' "$G"
+          grep -n 'play-services-nearby' "$G"
+
+      - name: Add Bluetooth, location and Nearby permissions to AndroidManifest
+        run: |
+          set -e
+          M=android/app/src/main/AndroidManifest.xml
+          addperm() { grep -q "android.permission.$1\"" "$M" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$1\"$2 />\n</manifest>#" "$M"; }
+          addperm ACCESS_WIFI_STATE ''
+          addperm CHANGE_WIFI_STATE ''
+          addperm BLUETOOTH ' android:maxSdkVersion="30"'
+          addperm BLUETOOTH_ADMIN ' android:maxSdkVersion="30"'
+          addperm BLUETOOTH_SCAN ''
+          addperm BLUETOOTH_ADVERTISE ''
+          addperm BLUETOOTH_CONNECT ''
+          addperm ACCESS_COARSE_LOCATION ''
+          addperm ACCESS_FINE_LOCATION ''
+          addperm NEARBY_WIFI_DEVICES ' android:usesPermissionFlags="neverForLocation"'
+          grep -n 'uses-permission' "$M"
+
+      - name: Upgrade Gradle wrapper for Java 21 if needed
+        run: |
+          set -e
+          P=android/gradle/wrapper/gradle-wrapper.properties
+          V=$(grep -o 'gradle-[0-9][0-9.]*' "$P" | head -1 | sed 's/gradle-//')
+          echo "Current Gradle: $V"
+          if [ "$(printf '%s\n%s\n' 8.5 "$V" | sort -V | head -1)" != "8.5" ]; then sed -i 's#gradle-[0-9][0-9.]*-\(bin\|all\)\.zip#gradle-8.5-\1.zip#' "$P"; fi
+          grep distributionUrl "$P"
+
+      - name: Build debug APK
+        run: |
+          set -e
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hokm-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
